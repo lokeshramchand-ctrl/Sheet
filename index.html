@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0; cursor: none !important;}
+:root{
+  --bg: #09090B;
+  --bg-card: #141417;
+  --bg-hover: #1E1E22;
+  --border: #27272A;
+  --border-focus: #3F3F46;
+  
+  --text-main: #FAFAFA;
+  --text-muted: #A1A1AA;
+  --text-faint: #52525B;
+  
+  --c-applied: #A1A1AA;
+  --c-interviewing: #60A5FA;
+  --c-offer: #34D399;
+  --c-rejected: #F87171;
+  --c-ghosted: #FBBF24;
+  
+  --r: 12px;
+}
+html{scroll-behavior:smooth}
+body{
+  background: var(--bg);
+  color: var(--text-main);
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── CLASSIC CUSTOM CURSOR ── */
+.cursor-dot {
+  position: fixed; top: 0; left: 0; width: 6px; height: 6px;
+  background: var(--text-main); border-radius: 50%;
+  pointer-events: none; z-index: 10000;
+  transform: translate(-50%, -50%);
+}
+.cursor-ring {
+  position: fixed; top: 0; left: 0; width: 32px; height: 32px;
+  border: 1px solid var(--border-focus); border-radius: 50%;
+  pointer-events: none; z-index: 9999;
+  transform: translate(-50%, -50%);
+  transition: width 0.2s, height 0.2s, background 0.2s, border-color 0.2s;
+}
+.cursor-ring.active {
+  width: 48px; height: 48px;
+  background: rgba(250, 250, 250, 0.05);
+  border-color: var(--text-muted);
+}
+
+/* ── MAIN ── */
+main{max-width: 1200px; margin: 0 auto; padding: 40px 32px; display: flex; flex-direction: column; gap: 24px;}
+
+/* ── SECTION HEADERS ── */
+.chart-title{font-size: 16px; font-weight: 600; color: var(--text-main); letter-spacing: -0.01em;}
+.chart-sub{font-size: 13px; color: var(--text-muted); margin-bottom: 24px; margin-top: 4px;}
+
+/* ── CARDS ── */
+.card{
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r);
+  position: relative; transition: border-color 0.2s, transform 0.3s;
+}
+.card:hover{border-color: var(--border-focus); transform: translateY(-2px);}
+
+/* ── KPI STRIP ── */
+.kpi-grid{display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;}
+.kpi-card{padding: 24px;}
+.kpi-header{display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;}
+.kpi-label{font-size: 13px; font-weight: 500; color: var(--text-muted);}
+.kpi-icon{color: var(--text-faint);}
+.kpi-icon i { width: 18px; height: 18px; }
+.kpi-value{font-size: 36px; font-weight: 600; line-height: 1; letter-spacing: -0.03em; margin-bottom: 8px;}
+.kpi-trend{font-size: 12px; color: var(--text-faint);}
+
+/* ── CHART GRID ── */
+.chart-row{display: grid; grid-template-columns: 2fr 1fr; gap: 16px;}
+.chart-row-3{display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;}
+.chart-pad{padding: 24px; overflow: hidden; display: flex; flex-direction: column;}
+
+/* ── COUNTDOWN STYLES ── */
+.cd-wrapper { display: flex; flex-grow: 1; align-items: center; justify-content: center; width: 100%; }
+.cd-single { display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255,255,255,0.02); padding: 28px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); text-align: center; width: 100%; max-width: 240px; }
+.cd-num { font-family: 'JetBrains Mono', monospace; font-size: 48px; font-weight: 700; color: var(--text-main); letter-spacing: -0.04em; line-height: 1; margin-bottom: 8px; }
+.cd-lbl { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--text-faint); }
+
+/* ── TABLE ── */
+.table-wrap{overflow: hidden;}
+.table-header{
+  padding: 20px 24px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+}
+.table-controls{display: flex; gap: 6px; flex-wrap: wrap;}
+.filter-btn{
+  padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+  background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 500; font-family: 'Inter', sans-serif;
+  transition: all 0.2s;
+}
+.filter-btn:hover{background: var(--bg-hover); color: var(--text-main);}
+.filter-btn.active{background: var(--text-main); border-color: var(--text-main); color: var(--bg);}
+
+.table-scroll{overflow-x: auto; max-height: 600px;}
+table{width: 100%; border-collapse: collapse; font-size: 13px;}
+thead th{
+  padding: 14px 24px; text-align: left;
+  font-size: 12px; font-weight: 500; color: var(--text-muted);
+  background: var(--bg-card);
+  position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--border);
+}
+tbody tr{border-bottom: 1px solid var(--border); transition: background 0.15s;}
+tbody tr:hover{background: var(--bg-hover);}
+tbody td{padding: 14px 24px; color: var(--text-muted);}
+tbody td:first-child{font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-faint); white-space: nowrap;}
+tbody td.company{color: var(--text-main); font-weight: 500;}
+
+/* ── STATUS BADGES ── */
+.status-badge{
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 6px;
+  font-size: 11px; font-weight: 500; background: var(--bg-hover); border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.badge-dot{width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;}
+
+.s-applied{color: var(--c-applied);} .s-applied .badge-dot{background: var(--c-applied);}
+.s-interviewing{color: var(--c-interviewing);} .s-interviewing .badge-dot{background: var(--c-interviewing);}
+.s-offer{color: var(--c-offer);} .s-offer .badge-dot{background: var(--c-offer);}
+.s-rejected{color: var(--c-rejected);} .s-rejected .badge-dot{background: var(--c-rejected);}
+.s-ghosted{color: var(--c-ghosted);} .s-ghosted .badge-dot{background: var(--c-ghosted);}
+
+/* ── AXES & SVG OVERRIDES ── */
+svg text{font-family: 'Inter', sans-serif !important;}
+.axis-line, .tick line{stroke: var(--border);}
+.domain{stroke: var(--border);}
+.heatmap-cell { transform-origin: center; }
+
+/* ── TOOLTIP ── */
+.tt{
+  position: fixed; z-index: 9999; pointer-events: none;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 14px; font-size: 12px; color: var(--text-muted);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  opacity: 0; transition: opacity 0.1s; max-width: 220px;
+}
+.tt.visible{opacity: 1;}
+.tt-val{font-size: 16px; font-weight: 600; color: var(--text-main); margin: 2px 0;}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width: 6px; height: 6px;}
+::-webkit-scrollbar-track{background: transparent;}
+::-webkit-scrollbar-thumb{background: var(--border-focus); border-radius: 6px;}
+
+/* ── RESPONSIVE ── */
+@media(max-width: 1024px){.chart-row, .chart-row-3{grid-template-columns: 1fr;}}
+@media(max-width: 768px){
+  .kpi-grid{grid-template-columns: 1fr 1fr;} 
+  main{padding: 24px 16px;}
+  .cursor-dot, .cursor-ring { display: none; } 
+  *,*::before,*::after{cursor: auto !important;} 
+}
+@media(max-width: 480px){
+  .kpi-grid{grid-template-columns: 1fr;} 
+  .table-header{flex-direction: column; align-items: flex-start;}
+}
+</style>
+</head>
+<body>
+
+<div class="cursor-dot"></div>
+<div class="cursor-ring"></div>
+
+<div id="tt" class="tt"></div>
+
+<main>
+  <div class="kpi-grid" id="kpi-grid">
+    <div class="card kpi-card hover-target" id="kpi-total" style="opacity:0">
+      <div class="kpi-header">
+        <div class="kpi-label">Total Applications</div>
+        <div class="kpi-icon"><i data-lucide="send"></i></div>
+      </div>
+      <div class="kpi-value" id="v-total">0</div>
+      <div class="kpi-trend">All time submissions</div>
+    </div>
+    <div class="card kpi-card hover-target" id="kpi-rate" style="opacity:0">
+      <div class="kpi-header">
+        <div class="kpi-label">Response Rate</div>
+        <div class="kpi-icon"><i data-lucide="activity"></i></div>
+      </div>
+      <div class="kpi-value" id="v-rate">0%</div>
+      <div class="kpi-trend">Interviews & Offers / Total</div>
+    </div>
+    <div class="card kpi-card hover-target" id="kpi-active" style="opacity:0">
+      <div class="kpi-header">
+        <div class="kpi-label">Active Pipelines</div>
+        <div class="kpi-icon"><i data-lucide="loader"></i></div>
+      </div>
+      <div class="kpi-value" id="v-active">0</div>
+      <div class="kpi-trend">Interviews in progress</div>
+    </div>
+    <div class="card kpi-card hover-target" id="kpi-offers" style="opacity:0">
+      <div class="kpi-header">
+        <div class="kpi-label">Offers Secured</div>
+        <div class="kpi-icon"><i data-lucide="award"></i></div>
+      </div>
+      <div class="kpi-value" id="v-offers">0</div>
+      <div class="kpi-trend">Conversion events</div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="card chart-pad" id="card-heatmap" style="opacity:0">
+      <div class="chart-title">Activity Heatmap</div>
+      <div class="chart-sub">Submissions over the last 6 months</div>
+      <div id="heatmap-container" style="min-height:200px; width:100%; overflow-x:auto;"></div>
+    </div>
+    <div class="card chart-pad" id="card-countdown" style="opacity:0">
+      <div class="chart-title">Deadline</div>
+      <div class="chart-sub">Time remaining until target</div>
+      <div class="cd-wrapper">
+        <div class="cd-single hover-target">
+          <div class="cd-num" id="cd-d">000</div>
+          <div class="cd-lbl">DAYS REMAINING</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="chart-row-3">
+    <div class="card chart-pad" id="card-timeline" style="opacity:0">
+      <div class="chart-title">30-Day Velocity</div>
+      <div class="chart-sub">Applications sent per day</div>
+      <div id="timeline-container" style="min-height:160px; width:100%;"></div>
+    </div>
+    <div class="card chart-pad" id="card-companies" style="opacity:0">
+      <div class="chart-title">Top Targets</div>
+      <div class="chart-sub">Most frequent applications</div>
+      <div id="companies-container" style="min-height:160px; width:100%;"></div>
+    </div>
+    <div class="card chart-pad" id="card-weekly" style="opacity:0">
+      <div class="chart-title">Day-of-Week</div>
+      <div class="chart-sub">Activity patterns</div>
+      <div id="weekly-container" style="min-height:160px; width:100%;"></div>
+    </div>
+  </div>
+
+  <div class="card table-wrap" id="card-table" style="opacity:0">
+    <div class="table-header">
+      <div>
+        <div class="chart-title">Application Log</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:16px; flex-wrap: wrap;">
+        <div class="table-controls" id="table-filters"></div>
+        <div style="font-family:'JetBrains Mono', monospace; font-size:12px; color:var(--text-faint);" id="entry-count">— entries</div>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Company</th>
+            <th>Role</th>
+            <th style="text-align:right">Status</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+// ── INIT ICONS & CURSOR ──
+lucide.createIcons();
+gsap.registerPlugin(ScrollTrigger);
+
+// Reverted Smooth Pointer Cursor Engine
+const cursorDot = document.querySelector('.cursor-dot');
+const cursorRing = document.querySelector('.cursor-ring');
+
+const xToDot = gsap.quickTo(cursorDot, "x", {duration: 0, ease: "none"});
+const yToDot = gsap.quickTo(cursorDot, "y", {duration: 0, ease: "none"});
+const xToRing = gsap.quickTo(cursorRing, "x", {duration: 0.15, ease: "power3.out"});
+const yToRing = gsap.quickTo(cursorRing, "y", {duration: 0.15, ease: "power3.out"});
+
+window.addEventListener("mousemove", e => {
+  xToDot(e.clientX);
+  yToDot(e.clientY);
+  xToRing(e.clientX);
+  yToRing(e.clientY);
+});
+
+// Cursor active expands on hover-targets
+function attachCursorHover() {
+  const interactives = document.querySelectorAll('button, a, .filter-btn, .hover-target, rect, tr');
+  interactives.forEach(el => {
+    el.addEventListener('mouseenter', () => cursorRing.classList.add('active'));
+    el.addEventListener('mouseleave', () => cursorRing.classList.remove('active'));
+  });
+}
+
+// ── DATA CONFIG ──
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfHIOQty5sUSh6KSJmwxS7yCit80_jfDGRcsegeBRpqt0VMdpZ3vPeGe8CtQxaPGKZpt0qrvm5Onst/pub?output=csv";
+
+const STATUS = {
+  Applied:      { cls:'s-applied',      color:'#A1A1AA', label:'Applied' },
+  Interviewing: { cls:'s-interviewing', color:'#60A5FA', label:'Interviewing' },
+  Rejected:     { cls:'s-rejected',     color:'#F87171', label:'Rejected' },
+  Ghosted:      { cls:'s-ghosted',      color:'#FBBF24', label:'Ghosted' },
+  Offer:        { cls:'s-offer',        color:'#34D399', label:'Offer' },
+};
+
+let allData = [], filteredData = [], activeFilter = 'All';
+
+// ── TOOLTIP ──
+const tt = document.getElementById('tt');
+function showTT(e,html){
+  tt.innerHTML=html; tt.classList.add('visible');
+  moveTT(e);
+}
+function moveTT(e){
+  let x = e.clientX + 14;
+  let y = e.clientY - 10;
+  
+  const ttRect = tt.getBoundingClientRect();
+  if (x + ttRect.width > window.innerWidth) x = e.clientX - ttRect.width - 14;
+  if (y + ttRect.height > window.innerHeight) y = e.clientY - ttRect.height - 10;
+
+  tt.style.left = x + 'px';
+  tt.style.top = y + 'px';
+}
+function hideTT(){tt.classList.remove('visible')}
+
+const formatDateLocal = (date) => {
+  const d = new Date(date);
+  let month = '' + (d.getMonth() + 1), day = '' + d.getDate(), year = d.getFullYear();
+  if (month.length < 2) month = '0' + month;
+  if (day.length < 2) day = '0' + day;
+  return [year, month, day].join('-');
+};
+
+// ── DATA FETCH ──
+async function load(){
+  try{
+    const r = await fetch(CSV_URL);
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const csv = await r.text();
+    Papa.parse(csv, {header:true, skipEmptyLines:true, complete:({data}) => {
+      allData = data.map(row => {
+        const keys = Object.keys(row);
+        const dk = keys.find(k => k.toLowerCase().includes('date'));
+        const ck = keys.find(k => k.toLowerCase().includes('company'));
+        const rk = keys.find(k => k.toLowerCase().includes('role'));
+        const sk = keys.find(k => k.toLowerCase().includes('status'));
+        
+        let status = (sk ? row[sk] : 'Applied').trim();
+        const sl = status.toLowerCase();
+        if(sl.includes('interview')) status = 'Interviewing';
+        else if(sl.includes('reject')) status = 'Rejected';
+        else if(sl.includes('offer')) status = 'Offer';
+        else if(sl.includes('ghost')) status = 'Ghosted';
+        else if(!status) status = 'Applied';
+        
+        let dateVal = dk && row[dk] ? new Date(row[dk]) : new Date();
+        const date = isNaN(dateVal.getTime()) ? new Date() : dateVal;
+
+        return { date, company: ck ? row[ck].trim() : 'Unknown', role: rk ? row[rk].trim() : 'N/A', status };
+      });
+      
+      allData.sort((a,b) => b.date - a.date);
+      filteredData = [...allData];
+      renderAll();
+    }});
+  }catch(e){
+    console.error('Error loading data', e);
+  }
+}
+
+// ── 1-YEAR COUNTDOWN (DAYS ONLY) ──
+function initCountdown() {
+  const targetDate = new Date();
+  targetDate.setFullYear(targetDate.getFullYear() + 1);
+
+  const elD = document.getElementById('cd-d');
+
+  function update() {
+    const now = new Date();
+    const diff = Math.max(0, targetDate - now);
+    const d = Math.ceil(diff / (1000 * 60 * 60 * 24));
+    elD.textContent = String(d).padStart(3, '0');
+  }
+  
+  update();
+  setInterval(update, 60000); // Check every minute
+}
+
+// ── RENDER SYSTEM ──
+function renderAll(){
+  animateKPIs();
+  drawCharts();
+  renderTable();
+  buildFilters();
+  initCountdown();
+  
+  gsap.to(['#card-heatmap','#card-countdown','#card-timeline','#card-companies','#card-weekly','#card-table'], {
+    opacity: 1, y: 0, duration: 0.6, stagger: 0.05, ease: 'power2.out'
+  });
+
+  setTimeout(attachCursorHover, 100); 
+}
+
+function drawCharts() {
+  renderHeatmap();
+  renderTimeline();
+  renderCompanies();
+  renderWeekly();
+  setTimeout(attachCursorHover, 100); 
+}
+
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if(filteredData.length) drawCharts(); }, 250);
+});
+
+// ── KPI ANIMATION ──
+function animateKPIs(){
+  const d = filteredData;
+  const total = d.length;
+  const interviewing = d.filter(x => x.status === 'Interviewing').length;
+  const offers = d.filter(x => x.status === 'Offer').length;
+  const responseRate = total > 0 ? (((interviewing + offers + d.filter(x => x.status === 'Rejected').length) / total) * 100).toFixed(1) : 0;
+
+  const cards = ['#kpi-total','#kpi-rate','#kpi-active','#kpi-offers'];
+  gsap.to(cards, { opacity: 1, y: 0, duration: 0.5, stagger: 0.05, ease: 'power2.out',
+    onStart: () => cards.forEach(c => gsap.set(c, { y: 15 }))
+  });
+
+  animCount('v-total', 0, total, '');
+  animCount('v-rate', 0, parseFloat(responseRate), '%', 1);
+  animCount('v-active', 0, interviewing, '');
+  animCount('v-offers', 0, offers, '');
+}
+
+function animCount(id, from, to, suffix, dec=0){
+  const el = document.getElementById(id);
+  gsap.to({v: from}, { v: to, duration: 1.2, ease: 'power2.out',
+    onUpdate: function(){ el.textContent = this.targets()[0].v.toFixed(dec) + suffix }
+  });
+}
+
+// ── HEATMAP ──
+function renderHeatmap(){
+  const container = document.getElementById('heatmap-container');
+  container.innerHTML = '';
+  if(!filteredData.length) return;
+  
+  const countMap = new Map();
+  filteredData.forEach(d => {
+    const k = formatDateLocal(d.date);
+    countMap.set(k, (countMap.get(k) || 0) + 1);
+  });
+
+  const now = new Date();
+  const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate()); 
+  const startDate = d3.timeMonth.offset(endDate, -6);
+  const allWeeks = d3.timeWeek.range(d3.timeWeek.floor(startDate), d3.timeWeek.ceil(new Date(endDate.getTime() + 86400000)));
+
+  const cellSize = 12, cellGap = 4, cellTotal = cellSize + cellGap;
+  const w = allWeeks.length * cellTotal + 40, h = 7 * cellTotal + 30;
+
+  const maxCount = d3.max(Array.from(countMap.values())) || 1;
+  const colorScale = d3.scaleSequential([0, maxCount], d3.interpolate('#18181B', '#34D399'));
+
+  const svg = d3.create('svg').attr('width', w).attr('height', h).style('overflow','visible');
+  const cellG = svg.append('g').attr('transform', 'translate(40,20)');
+  let cellNodes = [];
+  
+  allWeeks.forEach((week, wi) => {
+    d3.timeDays(week, d3.timeWeek.offset(week, 1)).forEach(day => {
+      if (day > endDate) return;
+
+      const k = formatDateLocal(day);
+      const count = countMap.get(k) || 0;
+      const x = wi * cellTotal, y = day.getDay() * cellTotal;
+      
+      const rect = cellG.append('rect')
+        .attr('x', x).attr('y', y)
+        .attr('width', cellSize).attr('height', cellSize).attr('rx', 2)
+        .attr('fill', count > 0 ? colorScale(count) : 'var(--bg)')
+        .attr('stroke', count > 0 ? 'transparent' : 'var(--border)')
+        .attr('class', 'hover-target')
+        .style('opacity', 0)
+        .on('mousemove', ev => {
+          showTT(ev, `<div style="color:var(--text-muted);font-size:11px">${d3.timeFormat('%b %d, %Y')(day)}</div><div class="tt-val">${count}</div><div style="color:var(--text-muted);font-size:11px">applications</div>`);
+        }).on('mouseleave', hideTT);
+        
+      cellNodes.push(rect.node());
+    });
+  });
+
+  container.appendChild(svg.node());
+  gsap.to(cellNodes, {opacity: 1, duration: 0.4, stagger: {amount: 0.5, from: "end"}, ease: "power1.out"});
+}
+
+// ── TIMELINE ──
+function renderTimeline(){
+  const container = document.getElementById('timeline-container');
+  container.innerHTML = '';
+  if(!filteredData.length) return;
+
+  const now = new Date();
+  const start = new Date(now); start.setDate(now.getDate() - 29);
+  const days = d3.timeDays(start, new Date(now.getTime() + 86400000));
+  const dayMap = new Map();
+  
+  days.forEach(d => dayMap.set(formatDateLocal(d), 0));
+  filteredData.forEach(d => {
+    const k = formatDateLocal(d.date);
+    if(dayMap.has(k)) dayMap.set(k, dayMap.get(k) + 1);
+  });
+  
+  const data = Array.from(dayMap, (([date, count]) => ({date: new Date(date + 'T00:00:00'), count})));
+  const maxV = d3.max(data, d => d.count) || 1;
+
+  const W = container.clientWidth || 400, H = 160;
+  const margin = {top: 10, right: 10, bottom: 24, left: 20};
+  const iW = W - margin.left - margin.right, iH = H - margin.top - margin.bottom;
+
+  const x = d3.scaleTime([data[0].date, data[data.length-1].date], [0, iW]);
+  const y = d3.scaleLinear([0, maxV], [iH, 0]);
+
+  const svg = d3.create('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  g.selectAll('.hg').data(y.ticks(3)).join('line')
+    .attr('x1', 0).attr('x2', iW).attr('y1', d => y(d)).attr('y2', d => y(d))
+    .attr('stroke', 'var(--border)').attr('stroke-dasharray', '2,4');
+
+  const areaFn = d3.area().x(d => x(d.date)).y0(iH).y1(d => y(d.count)).curve(d3.curveMonotoneX);
+  const gradArea = svg.append('defs').append('linearGradient').attr('id', 'area-grad').attr('x1', '0').attr('x2', '0').attr('y1', '0').attr('y2', '1');
+  gradArea.append('stop').attr('offset', '0%').attr('stop-color', 'var(--text-main)').attr('stop-opacity', 0.1);
+  gradArea.append('stop').attr('offset', '100%').attr('stop-color', 'var(--text-main)').attr('stop-opacity', 0);
+  g.append('path').datum(data).attr('fill', 'url(#area-grad)').attr('d', areaFn);
+
+  const lineFn = d3.line().x(d => x(d.date)).y(d => y(d.count)).curve(d3.curveMonotoneX);
+  const path = g.append('path').datum(data)
+    .attr('fill', 'none').attr('stroke', 'var(--text-main)').attr('stroke-width', 2)
+    .attr('d', lineFn);
+    
+  const len = path.node().getTotalLength();
+  path.attr('stroke-dasharray', len).attr('stroke-dashoffset', len);
+  gsap.to(path.node(), {attr: {'stroke-dashoffset': 0}, duration: 1, ease: 'power2.out'});
+
+  g.selectAll('.hover-bar').data(data).join('rect')
+    .attr('x', d => x(d.date) - 5).attr('y', 0).attr('width', 10).attr('height', iH)
+    .attr('fill', 'transparent').attr('class', 'hover-target')
+    .on('mousemove', (ev, d) => showTT(ev, `<div style="color:var(--text-muted);font-size:11px">${d3.timeFormat('%b %d')(d.date)}</div><div class="tt-val">${d.count}</div>`))
+    .on('mouseleave', hideTT);
+
+  container.appendChild(svg.node());
+}
+
+// ── COMPANIES ──
+function renderCompanies(){
+  const container = document.getElementById('companies-container');
+  container.innerHTML = '';
+  if(!filteredData.length) return;
+
+  const counts = d3.rollup(filteredData, v => v.length, d => d.company);
+  const top = Array.from(counts, ([name, count]) => ({name, count})).sort((a,b) => b.count - a.count).slice(0, 5);
+  
+  const W = container.clientWidth || 300, H = 160;
+  const margin = {top: 4, right: 30, bottom: 4, left: 100};
+  const iW = W - margin.left - margin.right, iH = H - margin.top - margin.bottom;
+
+  const x = d3.scaleLinear([0, d3.max(top, d => d.count)], [0, iW]);
+  const y = d3.scaleBand(top.map(d => d.name), [0, iH]).padding(0.4);
+
+  const svg = d3.create('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  top.forEach((d, i) => {
+    g.append('rect').attr('x', 0).attr('y', y(d.name)).attr('width', iW).attr('height', y.bandwidth())
+      .attr('rx', 2).attr('fill', 'var(--bg)');
+
+    const bar = g.append('rect').attr('x', 0).attr('y', y(d.name)).attr('width', 0).attr('height', y.bandwidth())
+      .attr('rx', 2).attr('fill', 'var(--text-main)').attr('class', 'hover-target');
+      
+    gsap.to(bar.node(), {attr: {width: x(d.count)}, duration: 0.6, delay: i * 0.05, ease: 'power2.out'});
+
+    g.append('text').text(d.name)
+      .attr('x', -8).attr('y', y(d.name) + y.bandwidth()/2).attr('text-anchor', 'end').attr('dominant-baseline', 'middle')
+      .attr('fill', 'var(--text-muted)').attr('font-size', 11);
+
+    g.append('text').text(d.count)
+      .attr('x', x(d.count) + 8).attr('y', y(d.name) + y.bandwidth()/2).attr('dominant-baseline', 'middle')
+      .attr('fill', 'var(--text-main)').attr('font-size', 12).attr('font-weight', 600);
+  });
+
+  container.appendChild(svg.node());
+}
+
+// ── WEEKLY ──
+function renderWeekly(){
+  const container = document.getElementById('weekly-container');
+  container.innerHTML = '';
+  if(!filteredData.length) return;
+
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const counts = new Array(7).fill(0);
+  filteredData.forEach(d => counts[d.date.getDay()]++);
+  const data = days.map((name, i) => ({name, count: counts[i]}));
+
+  const W = container.clientWidth || 280, H = 160;
+  const margin = {top: 10, right: 10, bottom: 24, left: 10};
+  const iW = W - margin.left - margin.right, iH = H - margin.top - margin.bottom;
+
+  const x = d3.scaleBand(days, [0, iW]).padding(0.4);
+  const y = d3.scaleLinear([0, d3.max(counts) || 1], [iH, 0]);
+
+  const svg = d3.create('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`);
+  const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+  data.forEach((d, i) => {
+    const bh = iH - y(d.count);
+    const barEl = g.append('rect')
+      .attr('x', x(d.name)).attr('y', iH).attr('width', x.bandwidth()).attr('height', 0)
+      .attr('rx', 2).attr('fill', 'var(--border-focus)').attr('class', 'hover-target')
+      .on('mousemove', ev => showTT(ev, `<div style="color:var(--text-muted);font-size:11px">${d.name}</div><div class="tt-val">${d.count}</div>`))
+      .on('mouseleave', hideTT);
+
+    gsap.to(barEl.node(), {attr: {y: y(d.count), height: bh}, duration: 0.6, delay: i * 0.05, ease: 'power2.out'});
+
+    g.append('text').text(d.name.slice(0,1))
+      .attr('x', x(d.name) + x.bandwidth()/2).attr('y', iH + 16).attr('text-anchor', 'middle')
+      .attr('fill', 'var(--text-faint)').attr('font-size', 11);
+  });
+
+  container.appendChild(svg.node());
+}
+
+// ── TABLE ──
+function buildFilters(){
+  const fil = document.getElementById('table-filters');
+  const statuses = ['All', ...Object.keys(STATUS)];
+  fil.innerHTML = statuses.map(s => `<button class="filter-btn hover-target ${s==='All'?'active':''}" onclick="applyFilter('${s}')">${s}</button>`).join('');
+}
+
+function applyFilter(status){
+  activeFilter = status;
+  filteredData = status === 'All' ? [...allData] : allData.filter(d => d.status === status);
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.textContent === status));
+  renderTable();
+  animateKPIs();
+  drawCharts();
+}
+
+function renderTable(){
+  const tbody = document.getElementById('table-body');
+  document.getElementById('entry-count').textContent = `${filteredData.length} records`;
+  tbody.innerHTML = '';
+  
+  const rows = [];
+  filteredData.slice(0, 100).forEach(row => {
+    const cfg = STATUS[row.status] || STATUS.Applied;
+    const dateStr = row.date.toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+    const tr = document.createElement('tr');
+    tr.style.opacity = '0';
+    tr.classList.add('hover-target');
+    tr.innerHTML = `
+      <td>${dateStr}</td>
+      <td class="company">${row.company}</td>
+      <td>${row.role}</td>
+      <td style="text-align:right"><span class="status-badge ${cfg.cls}"><span class="badge-dot"></span>${cfg.label}</span></td>`;
+    tbody.appendChild(tr);
+    rows.push(tr);
+  });
+  
+  gsap.to(rows, {opacity: 1, y: 0, duration: 0.3, stagger: 0.01, ease: 'power1.out', onStart: function() { gsap.set(this.targets(), {y: 5}) }});
+  setTimeout(attachCursorHover, 100);
+}
+
+// ── SCROLL ANIMATIONS ──
+document.querySelectorAll('.card').forEach(card => {
+  gsap.set(card, {y: 15});
+  ScrollTrigger.create({
+    trigger: card,
+    start: 'top 95%',
+    onEnter: () => gsap.to(card, {y: 0, opacity: 1, duration: 0.5, ease: 'power2.out'})
+  });
+});
+
+load();
+</script>
+</body>
+</html>
