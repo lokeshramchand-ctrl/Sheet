@@ -1,19 +1,30 @@
 // ignore_for_file: unnecessary_underscores, curly_braces_in_flow_control_structures, deprecated_member_use
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
+// ─── ENTRY POINT ─────────────────────────────────────────────────────────────
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-    ),
-  );
-  runApp(const SheetApp());
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Dashboard',
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.dark,
+      darkTheme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: AppColors.bg,
+        fontFamily: 'Inter', // Assuming you have this font, otherwise defaults to sans-serif
+      ),
+      home: const DashboardScreen(),
+    );
+  }
 }
 
 // ─── DESIGN TOKENS ───────────────────────────────────────────────────────────
@@ -95,25 +106,6 @@ List<JobApplication> _generateData() {
       status: statuses[rand.nextInt(statuses.length)],
     );
   })..sort((a, b) => b.date.compareTo(a.date));
-}
-
-// ─── ROOT APP ─────────────────────────────────────────────────────────────────
-class SheetApp extends StatelessWidget {
-  const SheetApp({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Sheet',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        scaffoldBackgroundColor: AppColors.bg,
-        fontFamily: 'SF Pro Text',
-        colorScheme: const ColorScheme.dark(surface: AppColors.bg),
-        scrollbarTheme: ScrollbarThemeData(thumbColor: WidgetStateProperty.all(AppColors.borderFoc)),
-      ),
-      home: const DashboardScreen(),
-    );
-  }
 }
 
 // ─── DASHBOARD SCREEN ─────────────────────────────────────────────────────────
@@ -390,7 +382,7 @@ class _KpiCardState extends State<_KpiCard> {
             const Spacer(),
             Icon(widget.icon, size: 15, color: AppColors.textFaint),
           ]),
-          const SizedBox(height: 10),
+          const Spacer(),
           FadeTransition(
             opacity: widget.ctrl,
             child: Text(widget.value, style: AppText.value(size: 28)),
@@ -481,6 +473,7 @@ class _HeatmapPainter extends StatelessWidget {
 
     return SizedBox(
       height: 90,
+      width: double.infinity, // ADDED: Prevents layout crash
       child: CustomPaint(
         size: Size.infinite,
         painter: _HeatmapCustomPainter(countMap: countMap, maxCount: maxCount > 0 ? maxCount : 1, days: days, start: start),
@@ -613,6 +606,7 @@ class _VelocityCard extends StatelessWidget {
         const SizedBox(height: 16),
         SizedBox(
           height: 80,
+          width: double.infinity, // ADDED: Prevents layout crash
           child: AnimatedBuilder(
             animation: animCtrl,
             builder: (_, __) => CustomPaint(
@@ -741,6 +735,7 @@ class _WeeklyCard extends StatelessWidget {
         const SizedBox(height: 16),
         SizedBox(
           height: 80,
+          width: double.infinity, // ADDED: Prevents layout crash
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: List.generate(7, (i) {
@@ -915,7 +910,6 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
-// ─── CARD WRAPPER ─────────────────────────────────────────────────────────────
 class _Card extends StatelessWidget {
   final Widget child;
   final EdgeInsets? padding;
